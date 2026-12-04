@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pilot budget allocator</title>
+<style>
+:root{
+  --surface-100:#ffffff;
+  --surface-200:#e4e5e8;
+  --surface-300:#c3c6cb;
+  --ink:#4b4731;
+  --ink-2:#6b6856;
+  --ink-faint:#a5a398;
+  --blue:#356bf5;
+  --coral:#ff7373;
+  --amber:#b07400;
+  --track:#c3c6cb;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --surface-100:#232116;
+    --surface-200:#322f21;
+    --surface-300:#6f6d5f;
+    --ink:#f4f2ea;
+    --ink-2:#c3c6cb;
+    --ink-faint:#93938d;
+    --blue:#7aa3ff;
+    --coral:#ff8a8a;
+    --amber:#e8b04b;
+    --track:#6f6d5f;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--surface-100);color:var(--ink);
+  font:400 15px/22px system-ui,-apple-system,"Segoe UI",sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:860px;margin:0 auto;padding:32px 20px 64px}
+h1{font:700 32px/36px Georgia,"Times New Roman",serif;margin:0 0 8px;letter-spacing:-0.01em}
+.sub{color:var(--ink-2);margin:0 0 32px;max-width:62ch}
+.label{font:600 12px/16px system-ui,sans-serif;letter-spacing:0.06em;text-transform:uppercase;color:var(--ink-2)}
+.panel{background:var(--surface-200);border-radius:16px;padding:20px;margin-bottom:24px}
+.controls{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start}
+.ctl{flex:1 1 220px;min-width:0}
+.seg{display:flex;gap:8px;margin-top:8px}
+.seg button{
+  flex:1;padding:10px 12px;border-radius:8px;cursor:pointer;
+  border:1px solid var(--surface-300);background:transparent;color:var(--ink);
+  font:500 15px/20px system-ui,sans-serif;
+}
+.seg button[aria-pressed="true"]{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+@media (prefers-color-scheme: dark){.seg button[aria-pressed="true"]{color:#232116}}
+.ratebox{display:flex;align-items:baseline;gap:10px;margin-top:6px}
+.ratebox .big{font:700 28px/32px Georgia,serif}
+.ratebox .unit{color:var(--ink-2);font-size:13px}
+
+input[type=range]{
+  -webkit-appearance:none;appearance:none;width:100%;height:22px;
+  background:transparent;cursor:pointer;margin:0;display:block;
+  --c:var(--blue);--p:0%;
+}
+input[type=range]::-webkit-slider-runnable-track{
+  height:6px;border-radius:999px;
+  background:linear-gradient(to right,var(--c) 0 var(--p),var(--track) var(--p) 100%);
+}
+input[type=range]::-moz-range-track{
+  height:6px;border-radius:999px;
+  background:linear-gradient(to right,var(--c) 0 var(--p),var(--track) var(--p) 100%);
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:18px;height:18px;border-radius:999px;
+  background:var(--c);border:2px solid var(--surface-100);margin-top:-6px;
+}
+input[type=range]::-moz-range-thumb{
+  width:18px;height:18px;border-radius:999px;border:2px solid var(--surface-100);background:var(--c);
+}
+#rate{--c:var(--blue)}
+#rate::-webkit-slider-thumb{border-color:var(--surface-200)}
+#rate::-moz-range-thumb{border-color:var(--surface-200)}
+
+.scale{position:relative;height:15px;margin:1px 0 2px}
+.scale span{
+  position:absolute;transform:translateX(-50%);
+  font:400 10px/15px system-ui,sans-serif;color:var(--ink-faint);
+}
+@media (max-width:460px){.scale span.odd{display:none}}
+
+.readout{
+  margin-top:20px;padding-top:18px;border-top:1px solid var(--surface-300);
+  font:400 17px/26px system-ui,sans-serif;
+}
+.readout b{font-weight:600}
+.readout .alt{display:block;margin-top:4px;font-size:14px;color:var(--ink-2)}
+.st-over{color:var(--coral);font-weight:600}
+.st-under{color:var(--amber);font-weight:600}
+.st-ok{color:var(--blue);font-weight:600}
+
+.areas{display:flex;flex-direction:column;gap:12px}
+.area{border:1px solid var(--surface-300);border-radius:8px;padding:14px 16px 12px;background:var(--surface-100)}
+.area-top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.area-name{font:600 15px/20px system-ui,sans-serif}
+.area-val{font:700 17px/20px Georgia,serif;white-space:nowrap}
+.area-note{color:var(--ink-faint);font-size:12.5px;line-height:17px;margin:3px 0 8px}
+.area-foot{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;font-size:13px;line-height:18px;color:var(--ink-2);margin-top:6px}
+.area-foot .v{color:var(--ink);font-weight:600}
+
+.totals{
+  display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center;
+  margin-top:16px;padding:14px 16px;border-radius:8px;background:var(--surface-200);
+}
+.totals .t{font-size:13px;color:var(--ink-2)}
+.totals .t b{display:block;font:700 20px/26px Georgia,serif;color:var(--ink)}
+.btn{
+  padding:9px 14px;border-radius:8px;cursor:pointer;
+  border:1px solid var(--surface-300);background:transparent;color:var(--ink);
+  font:500 13px/18px system-ui,sans-serif;
+}
+.btn:hover{border-color:var(--ink-2)}
+#fit{margin-left:auto}
+.btnrow{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+h2{font:600 20px/26px Georgia,serif;margin:36px 0 12px}
+.note{color:var(--ink-2);font-size:13.5px;line-height:21px;max-width:70ch}
+.note ul{padding-left:18px;margin:8px 0}
+.note li{margin-bottom:5px}
+.hr{height:1px;background:var(--surface-300);border:0;margin:36px 0 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Pilot budget allocator</h1>
+  <p class="sub">The budget and the rate decide how many hours there are to spend. Give each service area the hours you think it takes, and watch whether the total fits. The starting numbers are a point of departure, not a recommendation.</p>
+
+  <div class="panel">
+    <div class="controls">
+      <div class="ctl">
+        <div class="label">Budget</div>
+        <div class="seg" role="group" aria-label="Budget">
+          <button type="button" data-budget="30000" aria-pressed="false">$30,000</button>
+          <button type="button" data-budget="45000" aria-pressed="true">$45,000</button>
+        </div>
+      </div>
+      <div class="ctl">
+        <div class="label">Blended hourly rate</div>
+        <div class="ratebox"><span class="big" id="rateVal">$200</span><span class="unit">per hour</span></div>
+        <input type="range" id="rate" min="100" max="300" step="10" value="200" aria-label="Hourly rate">
+      </div>
+    </div>
+    <div class="readout" id="readout"></div>
+  </div>
+
+  <div class="areas" id="areas"></div>
+
+  <div class="totals">
+    <div class="t">Hours available<b id="tAvail"></b></div>
+    <div class="t">Hours allocated<b id="tAlloc"></b></div>
+    <div class="t">Cost<b id="tCost"></b></div>
+    <div class="t">Difference<b id="tDiff"></b></div>
+    <button class="btn" type="button" id="fit">Fit to budget</button>
+  </div>
+
+  <div class="btnrow">
+    <button class="btn" type="button" id="reset">Reset hours</button>
+    <button class="btn" type="button" id="copy">Copy as text</button>
+  </div>
+
+  <h2>How to read this</h2>
+  <div class="note">
+    <ul>
+      <li>Each slider is <b>hours</b>, one hour per step, capped at 50. An area's cost is its hours at the chosen rate.</li>
+      <li><b>Blue</b> means the hours you've allocated match what the budget buys. <b>Yellow</b> means you're under — budget left unspent. <b>Red</b> means you're over.</li>
+      <li><b>Fit to budget</b> scales every area proportionally until the total lands on the hours available.</li>
+      <li>Dropping the rate buys more hours from the same budget. That tradeoff is the point of the tool.</li>
+      <li>The starting hours are one person's guess. Argue with them.</li>
+    </ul>
+  </div>
+
+  <hr class="hr">
+</div>
+
+<script>
+var MAXH = 50;
+var AREAS = [
+  {id:'design', name:'Program design and advisory', hours:34,
+   note:'Services catalog, AI and data policy, measurement framework, workplan template, grant memo'},
+  {id:'onboard', name:'Onboarding and assessment', hours:27,
+   note:'Intake, baselines, systems audit, stage placement, tailored workplan and budget per newsroom'},
+  {id:'pm', name:'Project management and coaching', hours:50,
+   note:'Backlog and roadmap across both newsrooms, recurring touchpoints, first responder on requests'},
+  {id:'systems', name:'Systems and tech', hours:43,
+   note:'Systems setup, CRM, integrations, baseline dashboard, documentation'},
+  {id:'revenue', name:'Revenue and campaigns', hours:45,
+   note:'Membership strategy, small-dollar giving, one campaign per newsroom, donor journeys'},
+  {id:'handoff', name:'Handoff and retrospective', hours:15,
+   note:'Midpoint review, handoff plan per newsroom, end metrics, cost per newsroom and per result'},
+  {id:'admin', name:'Engagement and contract admin', hours:11,
+   note:'Funder point of contact, monthly report and review, subcontracts, invoicing, hours tracking'}
+];
+var DEFAULTS = AREAS.map(function(a){ return a.hours; });
+var state = {budget:45000, rate:200, hours:AREAS.map(function(a){ return a.hours; })};
+
+var fmt0 = function(n){ return Math.round(n).toLocaleString('en-US'); };
+var money = function(n){ return '$' + fmt0(n); };
+var OTHER = {30000:45000, 45000:30000};
+
+function scaleMarks(){
+  var out = '';
+  for (var v = 0; v <= MAXH; v += 5){
+    var frac = v / MAXH;
+    var cls = (v % 10 === 0) ? '' : ' class="odd"';
+    out += '<span' + cls + ' style="left:calc(9px + (100% - 18px) * ' + frac + ')">' + v + '</span>';
+  }
+  return out;
+}
+
+function build(){
+  var el = document.getElementById('areas');
+  AREAS.forEach(function(a, i){
+    var card = document.createElement('div');
+    card.className = 'area';
+    card.innerHTML =
+      '<div class="area-top"><div class="area-name">' + a.name + '</div>' +
+      '<div class="area-val" id="val-' + a.id + '"></div></div>' +
+      '<div class="area-note">' + a.note + '</div>' +
+      '<input type="range" min="0" max="' + MAXH + '" step="1" value="' + a.hours + '" ' +
+        'id="sl-' + a.id + '" aria-label="Hours for ' + a.name + '">' +
+      '<div class="scale">' + scaleMarks() + '</div>' +
+      '<div class="area-foot"><span class="v" id="dol-' + a.id + '"></span>' +
+      '<span id="shr-' + a.id + '"></span></div>';
+    el.appendChild(card);
+    document.getElementById('sl-' + a.id).addEventListener('input', function(e){
+      state.hours[i] = parseInt(e.target.value, 10);
+      render();
+    });
+  });
+}
+
+function render(){
+  var rate = state.rate, budget = state.budget;
+  var avail = budget / rate;
+  var alloc = state.hours.reduce(function(s, v){ return s + v; }, 0);
+  var diff = alloc - avail;
+
+  var status = Math.abs(diff) < 0.5 ? 'ok' : (diff > 0 ? 'over' : 'under');
+  var colour = status === 'over' ? 'var(--coral)' : (status === 'under' ? 'var(--amber)' : 'var(--blue)');
+
+  AREAS.forEach(function(a, i){
+    var h = state.hours[i];
+    var sl = document.getElementById('sl-' + a.id);
+    sl.style.setProperty('--c', colour);
+    sl.style.setProperty('--p', (100 * h / MAXH) + '%');
+    document.getElementById('val-' + a.id).textContent = h + ' h';
+    document.getElementById('dol-' + a.id).textContent = money(h * rate);
+    document.getElementById('shr-' + a.id).textContent =
+      alloc > 0 ? Math.round(100 * h / alloc) + '% of the work' : '';
+  });
+
+  document.getElementById('rateVal').textContent = '$' + rate;
+  document.getElementById('tAvail').textContent = fmt0(avail) + ' h';
+  document.getElementById('tAlloc').textContent = fmt0(alloc) + ' h';
+  document.getElementById('tCost').textContent = money(alloc * rate);
+  var dEl = document.getElementById('tDiff');
+  dEl.textContent = (diff > 0 ? '+' : (diff < 0 ? '−' : '')) + fmt0(Math.abs(diff)) + ' h';
+  dEl.style.color = status === 'ok' ? '' : colour;
+
+  var line = 'At <b>$' + rate + '/hr</b>, <b>' + money(budget) + '</b> buys <b>' +
+    fmt0(avail) + ' hours</b>. ';
+  if (status === 'ok') {
+    line += '<span class="st-ok">Your allocation fits exactly.</span>';
+  } else if (status === 'over') {
+    line += '<span class="st-over">You are over by ' + fmt0(diff) + ' hours (' +
+      money(diff * rate) + ').</span>';
+  } else {
+    line += '<span class="st-under">You are under by ' + fmt0(-diff) + ' hours (' +
+      money(-diff * rate) + ' unspent).</span>';
+  }
+  line += '<span class="alt">' + money(OTHER[budget]) + ' at the same rate would buy ' +
+    fmt0(OTHER[budget] / rate) + ' hours. Everything above is capped at ' + MAXH +
+    ' hours per area, so ' + (MAXH * AREAS.length) + ' hours is the most you can allocate.</span>';
+  document.getElementById('readout').innerHTML = line;
+}
+
+function setAll(vals){
+  state.hours = vals;
+  AREAS.forEach(function(a, i){
+    document.getElementById('sl-' + a.id).value = state.hours[i];
+  });
+  render();
+}
+
+document.querySelectorAll('[data-budget]').forEach(function(b){
+  b.addEventListener('click', function(){
+    state.budget = parseInt(b.dataset.budget, 10);
+    document.querySelectorAll('[data-budget]').forEach(function(x){
+      x.setAttribute('aria-pressed', x === b ? 'true' : 'false');
+    });
+    render();
+  });
+});
+
+document.getElementById('rate').addEventListener('input', function(e){
+  state.rate = parseInt(e.target.value, 10);
+  render();
+});
+
+document.getElementById('fit').addEventListener('click', function(){
+  var target = Math.round(state.budget / state.rate);
+  var sum = state.hours.reduce(function(s, v){ return s + v; }, 0);
+  if (sum === 0 || target === 0) return;
+  var cap = MAXH * AREAS.length;
+  if (target > cap) target = cap;
+  var scaled = state.hours.map(function(h){ return Math.min(MAXH, h * target / sum); });
+  var out = scaled.map(function(v){ return Math.floor(v); });
+  var rem = target - out.reduce(function(s, v){ return s + v; }, 0);
+  var order = scaled.map(function(v, i){ return {i:i, frac:v - Math.floor(v)}; })
+                    .sort(function(a, b){ return b.frac - a.frac; });
+  var guard = 0;
+  while (rem > 0 && guard < 500){
+    for (var k = 0; k < order.length && rem > 0; k++){
+      var idx = order[k].i;
+      if (out[idx] < MAXH){ out[idx]++; rem--; }
+    }
+    guard++;
+  }
+  while (rem < 0 && guard < 1000){
+    for (var j = order.length - 1; j >= 0 && rem < 0; j--){
+      var jd = order[j].i;
+      if (out[jd] > 0){ out[jd]--; rem++; }
+    }
+    guard++;
+  }
+  setAll(out);
+});
+
+document.getElementById('reset').addEventListener('click', function(){ setAll(DEFAULTS.slice()); });
+
+document.getElementById('copy').addEventListener('click', function(){
+  var rate = state.rate, budget = state.budget;
+  var alloc = state.hours.reduce(function(s, v){ return s + v; }, 0);
+  var lines = [money(budget) + ' at $' + rate + '/hr = ' + fmt0(budget / rate) + ' hours available', ''];
+  AREAS.forEach(function(a, i){
+    lines.push(a.name + ': ' + state.hours[i] + ' h (' + money(state.hours[i] * rate) + ')');
+  });
+  lines.push('', 'Allocated ' + alloc + ' h = ' + money(alloc * rate));
+  var btn = this;
+  navigator.clipboard.writeText(lines.join('\n')).then(function(){
+    btn.textContent = 'Copied';
+    setTimeout(function(){ btn.textContent = 'Copy as text'; }, 1600);
+  }).catch(function(){
+    btn.textContent = 'Copy blocked';
+    setTimeout(function(){ btn.textContent = 'Copy as text'; }, 1600);
+  });
+});
+
+build();
+render();
+</script>
+</body>
+</html>
