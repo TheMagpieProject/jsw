@@ -170,7 +170,7 @@ h2{font:600 20px/26px Georgia,serif;margin:36px 0 12px}
   <h2>How to read this</h2>
   <div class="note">
     <ul>
-      <li>Each slider is <b>hours</b>, one hour per step, capped at 50. An area's cost is its hours at the chosen rate.</li>
+      <li>Each slider is <b>hours</b>, one hour per step, capped at 100. An area's cost is its hours at the chosen rate.</li>
       <li><b>Blue</b> means the hours you've allocated match what the budget buys. <b>Yellow</b> means you're under — budget left unspent. <b>Red</b> means you're over.</li>
       <li><b>Fit to budget</b> scales every area proportionally until the total lands on the hours available.</li>
       <li>Dropping the rate buys more hours from the same budget. That tradeoff is the point of the tool.</li>
@@ -182,7 +182,7 @@ h2{font:600 20px/26px Georgia,serif;margin:36px 0 12px}
 </div>
 
 <script>
-var MAXH = 50;
+var MAXH = 100;
 var AREAS = [
   {id:'design', name:'Program design and advisory', hours:34,
    note:'Services catalog, AI and data policy, measurement framework, workplan template, grant memo'},
